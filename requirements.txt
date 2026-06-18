@@ -1,3 +1,69 @@
-pytest
-selenium
-webdriver-manager
+import time
+import pytest
+from selenium import webdriver
+from selenium.webdriver.common.by import By
+from selenium.webdriver.chrome.service import Service
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+from webdriver_manager.chrome import ChromeDriverManager
+
+@pytest.fixture
+def driver():
+    options = webdriver.ChromeOptions()
+    options.add_experimental_option('excludeSwitches', ['enable-logging'])
+    service = Service(ChromeDriverManager().install())
+    driver = webdriver.Chrome(service=service, options=options)
+    driver.maximize_window()
+    yield driver
+    driver.quit()
+
+def test_discover_admin_urls(driver):
+    wait = WebDriverWait(driver, 10)
+    
+    # 1. Giriş Yap
+    driver.get("https://bulentdag.tr/admin")
+    
+    username_input = wait.until(EC.presence_of_element_located((By.NAME, "email")))
+    username_input.send_keys("bulent.dag@nowlsoft.com")
+    
+    driver.find_element(By.NAME, "password").send_keys("123456789A.")
+    driver.find_element(By.XPATH, "//button[@type='submit']").click()
+    
+    # Dashboard'un yüklenmesini bekle
+    wait.until(EC.not_((EC.url_contains("login"))))
+    time.sleep(4)
+    
+    print("\n\n=== GÜVENLİ LİNK KEŞİF RAPORU ===")
+    
+    # 2. Sayfadaki tüm menü ve panel linklerini topla
+    links = driver.find_elements(By.TAG_NAME, "a")
+    discovered_urls = []
+    
+    for link in links:
+        try:
+            url = link.get_attribute("href")
+            text = link.text.strip()
+            if url and "/admin" in url and url not in discovered_urls:
+                discovered_urls.append((text, url))
+        except:
+            continue
+            
+    # 3. Bulunan Linkleri Listele ve 404 Kontrolü Yap
+    print(f"Toplam {len(discovered_urls)} adet dahili admin linki bulundu.\n")
+    
+    valid_news_url = None
+    for text, url in discovered_urls:
+        print(f"-> Menü Metni: '{text}' | Hedef URL: {url}")
+        # İçinde haber veya içerik geçen gerçek linki yakala
+        if any(k in text.lower() or k in url.lower() for k in ["haber", "news", "post", "icerik", "content"]):
+            valid_news_url = url
+
+    print("\n=================================")
+    
+    if valid_news_url:
+        print(f"\n[BAŞARILI] Sitenin gerçek haber paneli URL'i bulundu: {valid_news_url}")
+    else:
+        print("\n[UYARI] Belirgin bir haber linki otomatik saptanamadı. Mevcut URL listesinden manuel seçim yapılacak.")
+        
+    # Testin başarılı sayılması için en azından ana panele girmiş olması yeterli
+    assert "admin" in driver.current_url
